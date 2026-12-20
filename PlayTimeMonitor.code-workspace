@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"path": "PlayTimeMonitor"
+		},
+		{
+			"path": "PlayTimeMonitor.Python"
+		}
+	],
+	"settings": {
+		"debug.internalConsoleOptions": "neverOpen"
+	}
+}

@@ -7,11 +7,11 @@ namespace PlayTimeMonitor.Functions;
 
 public class SyncSwitchQueueFunction
 {
-    private readonly SwitchSyncService _service;
+    private readonly SyncSwitchService _service;
     private readonly ILogger<SyncSwitchQueueFunction> _logger;
 
     public SyncSwitchQueueFunction(
-        SwitchSyncService service,
+        SyncSwitchService service,
         ILogger<SyncSwitchQueueFunction> logger)
     {
         _service = service;

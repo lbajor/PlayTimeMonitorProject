@@ -1,16 +1,17 @@
 # PlayTimeMonitor
 
-PlayTimeMonitor synchronizes Nintendo Switch play activity into a SQL Server database.
+PlayTimeMonitor synchronizes Nintendo Switch and League of Legends play activity into a SQL Server database.
 
-The solution consists of an Azure Functions .NET host and a Python companion process that communicates with Nintendo's parental-control API.
+The solution consists of an Azure Functions .NET host and a Python companion process that communicates with Nintendo's parental-control API. Riot activity is fetched directly through the Riot API.
 
 ## Projects
 
 - `PlayTimeMonitor/` - Azure Functions .NET worker:
   - exposes an HTTP supervisor function that queues synchronization;
-  - consumes messages from the `sync-switch` Azure Storage Queue;
+  - consumes messages from the `sync-switch` and `sync-riot` Azure Storage Queues;
   - reads and updates the SQL Server database;
-  - starts the Python data-fetch process.
+  - starts the Python process for Nintendo data;
+  - fetches League of Legends match data from Riot APIs.
 - `PlayTimeMonitor.Python/` - Python process that authenticates with Nintendo and returns play records as JSON.
 
 ## Requirements
@@ -36,6 +37,10 @@ Create `PlayTimeMonitor/local.settings.json` for local development. It is ignore
     "SqlConnectionString": "<SQL Server connection string>",
     "PythonExePath": "<path to Python executable>",
     "PythonScriptPath": "<absolute path to PlayTimeSwitch.py>",
+    "RIOT_API_KEY": "<Riot API key>",
+    "RIOT_ID_NAME": "<Riot game name>",
+    "RIOT_ID_TAG": "<Riot tag without #>",
+    "RIOT_REGION": "<europe|americas|asia|sea>",
     "APPLICATIONINSIGHTS_CONNECTION_STRING": "<optional Application Insights connection string>"
   }
 }
@@ -50,6 +55,10 @@ Required settings:
 | `SqlConnectionString` | SQL Server connection |
 | `PythonExePath` | Python executable used by the .NET process |
 | `PythonScriptPath` | Absolute path to `PlayTimeSwitch.py` |
+| `RIOT_API_KEY` | Riot API key used to call Account and Match APIs |
+| `RIOT_ID_NAME` | Riot game name used to resolve the PUUID |
+| `RIOT_ID_TAG` | Riot tag (the leading `#` is optional) |
+| `RIOT_REGION` | Account/Match regional routing: `europe`, `americas`, `asia`, or `sea` |
 
 The SQL Server database must provide these tables:
 
@@ -57,7 +66,7 @@ The SQL Server database must provide these tables:
 - `dbo.PlatformGame`
 - `dbo.PlayLog`
 
-`dbo.AuthToken` must contain a row where `Platform = 'switch'`.
+`dbo.AuthToken` must contain a row where `Platform = 'switch'`. Riot synchronization does not use `dbo.AuthToken`; it uses the Riot settings listed above.
 
 ## Python setup
 
@@ -103,7 +112,8 @@ dotnet run --project .\PlayTimeMonitor.Functions.csproj
 The host starts:
 
 - `Supervisor` as `POST http://localhost:7071/api/Supervisor`;
-- `SyncSwitchQueue` as a trigger for the `sync-switch` queue.
+- `SyncSwitchQueue` as a trigger for the `sync-switch` queue;
+- `SyncRiotQueue` as a trigger for the `sync-riot` queue.
 
 Queue a synchronization with a function key or while running locally:
 
@@ -113,18 +123,27 @@ Invoke-WebRequest -Method Post -Uri 'http://localhost:7071/api/Supervisor'
 
 ## Synchronization flow
 
-1. `Supervisor` receives an HTTP POST and sends `sync` to the `sync-switch` queue.
-2. `SyncSwitchQueue` starts `SwitchSyncService`.
-3. The service reads the Nintendo token from SQL Server.
-4. The Python process receives the token through the `NINTENDO_SESSION_TOKEN` environment variable.
-5. Nintendo play records are returned through JSON on standard output.
-6. The service updates the current session token and writes game and play-log records to SQL Server.
+1. `Supervisor` receives an HTTP POST and sends `sync` to both `sync-switch` and `sync-riot` queues.
+2. `SyncSwitchQueue` starts `SyncSwitchService`:
+   - reads the Nintendo token from SQL Server;
+   - passes it to the Python process through `NINTENDO_SESSION_TOKEN`;
+   - reads Nintendo records from JSON on standard output;
+   - saves the refreshed Nintendo token and play records.
+3. `SyncRiotQueue` starts `SyncRiotService`:
+   - resolves the configured Riot ID to a PUUID;
+   - retrieves League of Legends match IDs for the previous 30 days;
+   - sums match durations into daily Europe/Warsaw play minutes;
+   - writes play records with platform `riot` and game ID `league-of-legends`.
+4. Game and play-log records are stored transactionally through the shared `SyncService` implementation.
 
 The Python process should not receive the session token through command-line arguments.
+
+Riot synchronization deduplicates match IDs and rounds daily totals to whole minutes. The current day is excluded when calculating the Riot date range.
 
 ## Security
 
 - Never commit `local.settings.json`, `.env` files, private keys, certificates, SQL passwords, Azure Storage keys, or Nintendo session tokens.
+- Never commit the Riot API key.
 - Keep `.venv/`, build output, and generated Visual Studio files out of Git.
 - Rotate credentials immediately if they have been committed or exposed.
 - Use Azure App Settings or Key Vault-backed secrets in deployed environments.

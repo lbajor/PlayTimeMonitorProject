@@ -10,6 +10,3 @@ public sealed record PlayRecord(
     DateOnly Date,
     int Minutes);
 
-public sealed record SwitchFetchResult(
-    string SessionToken,
-    List<PlayRecord> Records);

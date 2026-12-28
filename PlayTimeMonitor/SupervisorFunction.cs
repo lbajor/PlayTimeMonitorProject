@@ -31,10 +31,15 @@ public class SupervisorFunction
 
         _logger.LogInformation("Creating queue client.");
 
-        var queue = new QueueClient(connectionString, "sync-switch", options);
+        foreach (string queueName in new[] { "sync-switch", "sync-riot" })
+        {
+            var queue = new QueueClient(connectionString, queueName, options);
 
-        await queue.CreateIfNotExistsAsync();
-        await queue.SendMessageAsync("sync");
+            await queue.CreateIfNotExistsAsync();
+            await queue.SendMessageAsync("sync");
+
+            _logger.LogInformation("Synchronization queued: {QueueName}.", queueName);
+        }
 
         var response = request.CreateResponse(HttpStatusCode.Accepted);
         await response.WriteStringAsync("Synchronization queued.");

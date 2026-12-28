@@ -18,6 +18,7 @@ if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPLICATIONINSIGHT
         .UseAzureMonitorExporter();
 }
 
-builder.Services.AddSingleton<SwitchSyncService>();
+builder.Services.AddSingleton<SyncSwitchService>();
+builder.Services.AddSingleton<SyncRiotService>();
 
 builder.Build().Run();

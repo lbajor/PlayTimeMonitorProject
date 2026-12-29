@@ -86,7 +86,7 @@ async def main():
             summaries = sorted(
                 (
                     summary for summary in device.daily_summaries
-                    if start_date.isoformat() <= summary["date"] < today.isoformat()
+                    if start_date.isoformat() <= summary["date"] <= today.isoformat()
                 ),
                 key=lambda summary: summary["date"],
             )
